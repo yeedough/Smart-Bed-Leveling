@@ -55,10 +55,23 @@ The motor holes leave very little material for an M3 screw to form a thread. Ver
 
 ### Planned hardware
 
-- Four 5 V 28BYJ-48 motors and four ULN2003 driver boards
-- Four M4 hex nuts, twenty M3 clamp screws and nuts, and eight M3 motor screws
-- Raspberry Pi Zero 2 W, Creality V4.2.7 mainboard and 3DTouch probe
-- Regulated 5 V motor supply and a flexible wiring harness
+Quantities cover all four corners of one Ender 3 Pro.
+
+| Qty | Hardware | Specification and use |
+|---:|---|---|
+| 1 | Raspberry Pi Zero 2 W | Klipper host and planned motor controller |
+| 4 | 28BYJ-48 geared stepper motor | 5 V, one per corner |
+| 4 | ULN2003 driver board | One per motor, often supplied with the motor |
+| 4 | M4 hex nut | 7 mm across flats, one per driven gear |
+| 20 | M3 hex nut | 5.5 mm across flats, five per upper cap |
+| 8 | M3 × 10 mm motor screw | Two per stepper, verify blind-hole depth before fitting |
+| 20 | M3 × 15 mm clamp screw | Five per corner, installed from below into the cap nuts |
+| 1 | Regulated 5 V motor power supply | 3 A preliminary sizing for the four motors, Pi powered separately |
+| 1 | Flexible wiring harness | Allow for full Y-axis travel |
+| 1 | Creality V4.2.7 mainboard | Printer controller |
+| 1 | 3DTouch probe | Bed height measurements |
+
+**Check screw lengths on one corner first.** With the V7 counterbores, a 15 mm clamp screw reaches about 1.65 mm into a 2.4 mm nut. A 16 mm screw covers the full nut thickness. The motor pilots are 8.2 mm deep, so a 10 mm motor screw needs at least 1.8 mm of combined tab and washer thickness to avoid bottoming out.
 
 The proposed control path uses Klipper and Moonraker for probing and a separate host process for motor control. Wiring, homing and fault recovery have yet to be validated.
 
