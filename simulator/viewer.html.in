@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Ender 3 Pro · Bed simulator</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#10171e;color:#eaf1f7;font:15px/1.5 system-ui;font-variant-numeric:tabular-nums}
+main{max-width:1120px;margin:auto;padding:4vh 3vw}header,.row,nav{display:flex;align-items:center;gap:12px;flex-wrap:wrap}header{justify-content:space-between;margin-bottom:24px}
+h1{font-size:28px;letter-spacing:-1px;margin:4px 0}small,label{font-size:12px;color:#a7bbcd}strong{font-size:12px;letter-spacing:2px;color:#72ded3}
+button,select{background:#233240;color:inherit;border:1px solid #395062;border-radius:8px;padding:10px 13px;font:inherit;cursor:pointer}select{display:block;margin-top:4px}
+button:hover{border-color:#72ded3}button:disabled{opacity:.35;cursor:default}#play,.active{background:#79e0d1;color:#10212a;border-color:transparent}
+section,aside{background:#18232e;border:1px solid #2a3b49;border-radius:16px;padding:20px;min-width:0}
+article{display:grid;grid-template-columns:1.75fr 1fr;gap:16px}h2{font-size:17px;margin:0}section .row{justify-content:space-between}
+svg{width:100%;display:block;overflow:visible}text{fill:#dceafa;font:15px system-ui}#legend{justify-content:center;color:#adc2d3;font-size:13px}i{width:32%;height:7px;border-radius:6px;background:linear-gradient(90deg,#428bfa,#86dbcc,#ff9450)}
+nav{margin-top:20px}input{accent-color:#79e0d1;flex:1;min-width:65px}#status{color:#83dfd4;margin:5px 0 12px}
+dl{margin:0}dt,dd{margin:0}dl div{display:flex;justify-content:space-between;margin:6px 0}dt,footer,p{color:#acc0cf}p,footer{font-size:13px}footer{margin:18px 0}
+table{width:100%;border-collapse:collapse;text-align:right;font-size:14px}th{font-size:12px;color:#9cb4c8;font-weight:500}td,th{padding:7px 0;border-bottom:1px solid #30414e}td:first-child,th:first-child{text-align:left}
+#track{display:flex;gap:5px;align-items:end;margin:14px 0 20px}#track button{flex:1;padding:4px 0;font-size:12px;min-width:0}#track b{display:block;font-weight:500}#track span{display:block;background:currentColor;opacity:.7;margin:5px auto;width:42%;border-radius:3px}
+@media(max-width:830px){article{grid-template-columns:1fr}section,aside{padding:14px}nav{gap:6px}button{padding:9px}main{padding:16px 3vw}}
+</style>
+<main>
+<header><div><strong>ENDER 3 PRO &nbsp; / &nbsp; OFFLINE</strong><h1>Bed leveling simulator</h1></div>
+<div class="row"><label>Scenario<select id="scenario"></select></label><label>Tilt tolerance<select id="tol"><option value="0.02">0.020 mm</option><option value="0.03" selected>0.030 mm</option><option value="0.05">0.050 mm</option></select></label></div></header>
+<article><section>
+<div class="row"><h2 id="iteration"></h2><button id="view">Show probe grid</button></div>
+<svg viewBox="0 0 620 400" role="img" aria-label="Measured bed heights at 25 probe points in millimeters" id="bed"></svg>
+<div class="row" id="legend">−0.35 <i></i> +0.35 mm</div>
+<nav><button id="play">▶ Play</button><button id="prev" aria-label="Previous measurement">←</button><input id="scrub" aria-label="Iteration" type="range" min="0" step="1"><button id="next" aria-label="Next measurement">→</button><button id="reset">Start</button></nav>
+<p id="caption"></p>
+</section>
+<aside><h2>Tilt by iteration · mm</h2><div id="track"></div>
+<div id="status" aria-live="polite"></div><dl id="stats"></dl>
+<h2 style="margin:20px 0 8px">Last adjustment</h2>
+<table><thead><tr><th>Support</th><th>Half-steps</th><th>Travel (mm)</th></tr></thead><tbody id="motors"></tbody></table>
+<p>Positive travel raises the support. Travel includes simulated backlash and faults.</p></aside></article>
+<footer>Model assumptions · 170 mm square support spacing, 3∶1 reduction, 0.7 mm screw pitch, 4,096 half-steps per revolution and ±0.003 mm probe noise. Tilt measures the fitted plane. Residual variation includes bow and noise. No printer connection.</footer>
+</main>
+<script>
+const runs=__RUNS__;
+const $=id=>document.getElementById(id), fmt=n=>n.toFixed(3), signed=n=>(n>0?'+':'')+fmt(n);
+const names=['M1 · Front left','M2 · Front right','M3 · Rear right','M4 · Rear left'];
+let run,k=0,timer,topView=false;
+for(const name in runs)$('scenario').add(new Option(name,name));
+function color(z){
+ const t=Math.min(1,Math.abs(z)/.35), end=z<0?[66,139,250]:[255,148,80];
+ return 'rgb('+[134,219,204].map((v,i)=>Math.round(v+(end[i]-v)*t)).join(',')+')';
+}
+function draw(g){
+ let s='';
+ const pt=(i,j,z)=>[310+61*(i+j-4),200+29*(i-j)-230*z];
+ const txt=(x,y,v)=>'<text x="'+x+'" y="'+y+'" text-anchor="middle">'+v+'</text>';
+ if(topView){
+ s+=txt(310,20,'REAR')+txt(310,395,'FRONT');
+ g.forEach((r,j)=>r.forEach((z,i)=>{
+ const x=90+i*110,y=74+(4-j)*64;
+ s+='<rect x="'+(x-53)+'" y="'+(y-31)+'" width="106" height="60" rx="5" fill="'+color(z)+'"/><text style="fill:#081823;font-size:21px" x="'+x+'" y="'+(y+7)+'" text-anchor="middle">'+signed(z)+'</text>';
+ }));
+ }else{
+ const corners=[[0,0],[4,0],[4,4],[0,4]];
+ const poly=pts=>pts.map(p=>p.join(',')).join(' ');
+ s+='<polygon points="'+poly(corners.map(([i,j])=>pt(i,j,0)))+'" fill="none" stroke="#dae7f2" stroke-dasharray="5 4"/>';
+ for(let j=3;j>=0;j--)for(let i=0;i<4;i++){
+ let c=[[i,j],[i+1,j],[i+1,j+1],[i,j+1]];
+ s+='<polygon fill="'+color(c.reduce((a,[x,y])=>a+g[y][x]/4,0))+'" fill-opacity=".86" stroke="#203b4d" points="'+poly(c.map(([x,y])=>pt(x,y,g[y][x])))+'"/>';
+ }
+ g.forEach((r,j)=>r.forEach((z,i)=>{
+ const [x,y]=pt(i,j,z);
+ s+='<circle cx="'+x+'" cy="'+y+'" r="4" stroke="#e2f2fa" fill="#142434"><title>'+signed(z)+' mm</title></circle>';
+ }));
+ corners.forEach(([i,j],a)=>{
+ let [x,y]=pt(i,j,g[j][i]);
+ x+= [0,-52,0,52][a]; y+=[-32,24,22,-32][a];
+ s+=txt(x,y,names[a])+txt(x,y+19,signed(g[j][i]));
+ });
+ }
+ $('bed').innerHTML=s;
+}
+function stop(){clearInterval(timer);timer=null;$('play').textContent='▶ Play'}
+function show(n){
+ k=n;const f=run[k],last=k===run.length-1;
+ if(last)stop();
+ $('iteration').textContent=k?'Iteration '+k+' of '+(run.length-1):'Initial measurement';
+ $('play').disabled=run.length===1;$('prev').disabled=!k;$('next').disabled=last;$('scrub').value=k;
+ $('view').textContent=topView?'Show surface':'Show probe grid';
+ $('caption').textContent=topView?'Measured heights in mm. Front left is M1.':'Height exaggerated. Dashed outline marks the zero plane. Switch to the probe grid for all 25 readings.';
+ draw(f.grid);
+ $('track').innerHTML=run.map((v,i)=>'<button aria-label="Iteration '+i+'" class="'+(i===k?'active':'')+'"><b>'+fmt(v.tilt_span_mm)+'</b><span style="height:'+Math.max(2,54*v.tilt_span_mm/Math.max(.05,run[0].tilt_span_mm))+'px"></span>'+i+'</button>').join('');
+ [...$('track').children].forEach((b,i)=>b.onclick=()=>seek(i));
+ $('status').textContent=f.result||'Correction required';
+ $('status').style.color=f.result?.startsWith('Stopped')?'#ffac78':'#83dfd4';
+ $('stats').innerHTML=[['Tilt span',f.tilt_span_mm],['Residual variation',f.residual_span_mm],['Diagonal twist',f.diagonal_twist_mm],['Prediction error',k?f.error:null]].map(([a,v])=>'<div><dt>'+a+'</dt><dd>'+(v===null?'—':fmt(v)+' mm')+'</dd></div>').join('');
+ $('motors').innerHTML=names.map((name,i)=>'<tr><td>'+name+'</td><td>'+f.steps[i]+'</td><td>'+signed(f.actual[i])+'</td></tr>').join('');
+}
+function seek(n){stop();show(n)}
+function load(){run=runs[$('scenario').value][$('tol').value];$('scrub').max=run.length-1;seek(0)}
+$('scenario').onchange=$('tol').onchange=load;
+$('play').onclick=()=>{if(timer)return stop();if(k===run.length-1)show(0);$('play').textContent='Pause';timer=setInterval(()=>show(k+1),1250)};
+$('view').onclick=()=>{topView=!topView;show(k)};
+$('scrub').oninput=e=>seek(+e.target.value);
+$('prev').onclick=()=>seek(k-1);$('next').onclick=()=>seek(k+1);$('reset').onclick=()=>seek(0);
+load();
+</script></html>
